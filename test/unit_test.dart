@@ -4,6 +4,8 @@ import 'package:apex_trader/models/stock.dart';
 import 'package:apex_trader/models/holding.dart';
 import 'package:apex_trader/models/watchlist.dart';
 import 'package:apex_trader/utils/formatter.dart';
+import 'package:apex_trader/utils/decimal_utils.dart';
+
 import 'package:apex_trader/services/storage_service.dart';
 import 'package:apex_trader/providers/portfolio_provider.dart';
 import 'package:apex_trader/providers/watchlist_provider.dart';
@@ -44,6 +46,23 @@ void main() {
     });
   });
 
+  group('DecimalUtils Unit Tests', () {
+    test('Calculates weighted average cost in Decimal without float drift', () {
+      final newAvg = DecimalUtils.calculateNewAverageCost(
+        oldQty: 10,
+        oldAvg: 100.0,
+        newQtyAdded: 10,
+        execPrice: 200.0,
+      );
+      expect(newAvg, equals(150.0));
+    });
+
+    test('Prevents 0.1 + 0.2 class floating point drift in multiply', () {
+      final val = DecimalUtils.multiply(0.1, 3);
+      expect(DecimalUtils.toDouble(val), equals(0.3));
+    });
+  });
+
   group('PortfolioProvider Execution & Validation Tests', () {
     late StorageService storageService;
     late PortfolioProvider portfolioProvider;
@@ -65,7 +84,7 @@ void main() {
         ltp: 3000.00, // ₹3,000,000 > ₹1,000,000
       );
 
-      expect(error, contains('Insufficient wallet balance'));
+      expect(error, contains('Insufficient margin balance'));
     });
 
     test('Blocks Sell order if quantity exceeds held shares', () {

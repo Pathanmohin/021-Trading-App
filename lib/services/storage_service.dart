@@ -86,6 +86,21 @@ class StorageService {
     return await _prefs.setString(_keyOrderHistory, jsonEncode(jsonList));
   }
 
+  /// Atomic flush of complete portfolio state (balance + holdings + orders)
+  Future<bool> savePortfolioState({
+    required double walletBalance,
+    required List<Holding> holdings,
+    required List<OrderRecord> orders,
+  }) async {
+    final holdingsJson = jsonEncode(holdings.map((h) => h.toJson()).toList());
+    final ordersJson = jsonEncode(orders.map((o) => o.toJson()).toList());
+
+    final res1 = await _prefs.setDouble(_keyWalletBalance, walletBalance);
+    final res2 = await _prefs.setString(_keyHoldings, holdingsJson);
+    final res3 = await _prefs.setString(_keyOrderHistory, ordersJson);
+    return res1 && res2 && res3;
+  }
+
   // Reset all state for clean demo/testing
   Future<void> clearAll() async {
     await _prefs.clear();

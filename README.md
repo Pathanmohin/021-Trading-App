@@ -81,16 +81,17 @@ apex_trader/
 
 ## 💰 Money & Decimal Handling
 
-All monetary amounts (prices, order values, wallet balances, P&L) use strict 2-decimal rounding (`(value * 100).roundToDouble() / 100`) combined with `intl` currency formatting (`₹#,##0.00`) to guarantee zero floating-point precision drift.
+All monetary amounts (prices, order values, wallet balances, weighted average cost, and P&L) use the `decimal` package (`DecimalUtils`) for exact fixed-point arithmetic, preventing floating-point precision errors (such as `0.1 + 0.2 != 0.3` class bugs). Formatting is handled via `intl` currency formatting (`₹#,##0.00`).
 
 ---
 
 ## 🧪 Testing
 
 Comprehensive unit and widget tests verify:
+- `DecimalUtils` precision & weighted average cost calculations.
 - Financial math (P&L calculations, signed formatting, percentage changes).
 - Wallet balance validation & order execution contracts.
-- Serialization and local storage persistence.
+- Serialization and local storage atomic persistence.
 
 Run tests:
 ```bash

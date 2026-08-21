@@ -39,9 +39,19 @@ class WatchlistProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> createWatchlist(String name) async {
+  bool isNameDuplicate(String name, {String? excludeId}) {
+    final lower = name.trim().toLowerCase();
+    return _watchlists.any((w) => w.id != excludeId && w.name.trim().toLowerCase() == lower);
+  }
+
+  Future<String?> createWatchlist(String name) async {
     final trimmedName = name.trim();
-    if (trimmedName.isEmpty) return;
+    if (trimmedName.isEmpty) {
+      return 'Watchlist name cannot be empty';
+    }
+    if (isNameDuplicate(trimmedName)) {
+      return 'A watchlist named "$trimmedName" already exists';
+    }
 
     final newWatchlist = Watchlist(
       id: const Uuid().v4(),
@@ -53,27 +63,38 @@ class WatchlistProvider extends ChangeNotifier {
     _activeWatchlistIndex = _watchlists.length - 1;
     await _save();
     notifyListeners();
+    return null;
   }
 
-  Future<void> renameWatchlist(String id, String newName) async {
+  Future<String?> renameWatchlist(String id, String newName) async {
     final trimmed = newName.trim();
-    if (trimmed.isEmpty) return;
+    if (trimmed.isEmpty) {
+      return 'Watchlist name cannot be empty';
+    }
+    if (isNameDuplicate(trimmed, excludeId: id)) {
+      return 'A watchlist named "$trimmed" already exists';
+    }
 
     final index = _watchlists.indexWhere((w) => w.id == id);
     if (index != -1) {
       _watchlists[index] = _watchlists[index].copyWith(name: trimmed);
       await _save();
       notifyListeners();
+      return null;
     }
+    return 'Watchlist not found';
   }
 
   Future<void> deleteWatchlist(String id) async {
-    if (_watchlists.length <= 1) return; // Keep at least one watchlist
-
     final index = _watchlists.indexWhere((w) => w.id == id);
     if (index != -1) {
       _watchlists.removeAt(index);
-      if (_activeWatchlistIndex >= _watchlists.length) {
+
+      // If all watchlists deleted, re-create a default starter watchlist
+      if (_watchlists.isEmpty) {
+        _watchlists = List.from(Watchlist.defaultWatchlists);
+        _activeWatchlistIndex = 0;
+      } else if (_activeWatchlistIndex >= _watchlists.length) {
         _activeWatchlistIndex = _watchlists.length - 1;
       }
       await _save();

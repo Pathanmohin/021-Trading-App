@@ -4,6 +4,8 @@ import '../models/holding.dart';
 import '../models/order_record.dart';
 import '../models/stock.dart';
 import '../services/storage_service.dart';
+import '../utils/decimal_utils.dart';
+
 
 enum HoldingSortOption {
   pnlDesc,
@@ -62,9 +64,10 @@ class PortfolioProvider extends ChangeNotifier {
     if (quantity <= 0) {
       return 'Quantity must be greater than 0';
     }
-    final orderValue = (quantity * ltp * 100).roundToDouble() / 100;
+    final orderValue = DecimalUtils.toDouble(DecimalUtils.multiply(ltp, quantity));
     if (orderValue > _walletBalance) {
-      return 'Insufficient wallet balance. Needed: ₹${orderValue.toStringAsFixed(2)}, Available: ₹${_walletBalance.toStringAsFixed(2)}';
+      final shortfall = orderValue - _walletBalance;
+      return 'Insufficient margin balance. Needed: ₹${orderValue.toStringAsFixed(2)}, Available: ₹${_walletBalance.toStringAsFixed(2)} (Shortfall: ₹${shortfall.toStringAsFixed(2)})';
     }
     return null;
   }
@@ -79,6 +82,9 @@ class PortfolioProvider extends ChangeNotifier {
       return 'Quantity must be greater than 0';
     }
     final heldQty = getQuantityHeld(symbol);
+    if (heldQty == 0) {
+      return 'Cannot sell more than held. You hold 0 shares of $symbol';
+    }
     if (quantity > heldQty) {
       return 'Cannot sell more than held. You hold $heldQty shares of $symbol';
     }
@@ -96,20 +102,23 @@ class PortfolioProvider extends ChangeNotifier {
       throw Exception(validationError);
     }
 
-    final orderValue = (quantity * ltp * 100).roundToDouble() / 100;
-    _walletBalance -= orderValue;
-    _walletBalance = (_walletBalance * 100).roundToDouble() / 100;
+    final orderValueDec = DecimalUtils.multiply(ltp, quantity);
+    final walletDec = DecimalUtils.fromDouble(_walletBalance);
+    _walletBalance = DecimalUtils.toDouble(walletDec - orderValueDec);
 
     // Update holdings
     final existingHoldingIndex = _holdings.indexWhere((h) => h.symbol == symbol);
     if (existingHoldingIndex != -1) {
       final existing = _holdings[existingHoldingIndex];
-      final newQty = existing.quantity + quantity;
-      final newTotalInvested = existing.totalInvested + orderValue;
-      final newAvgPrice = (newTotalInvested / newQty * 100).roundToDouble() / 100;
+      final newAvgPrice = DecimalUtils.calculateNewAverageCost(
+        oldQty: existing.quantity,
+        oldAvg: existing.avgPrice,
+        newQtyAdded: quantity,
+        execPrice: ltp,
+      );
 
       _holdings[existingHoldingIndex] = existing.copyWith(
-        quantity: newQty,
+        quantity: existing.quantity + quantity,
         avgPrice: newAvgPrice,
       );
     } else {
@@ -127,7 +136,7 @@ class PortfolioProvider extends ChangeNotifier {
       type: OrderType.buy,
       quantity: quantity,
       executionPrice: ltp,
-      totalAmount: orderValue,
+      totalAmount: DecimalUtils.toDouble(orderValueDec),
       timestamp: DateTime.now(),
     );
 
@@ -149,9 +158,9 @@ class PortfolioProvider extends ChangeNotifier {
       throw Exception(validationError);
     }
 
-    final orderValue = (quantity * ltp * 100).roundToDouble() / 100;
-    _walletBalance += orderValue;
-    _walletBalance = (_walletBalance * 100).roundToDouble() / 100;
+    final orderValueDec = DecimalUtils.multiply(ltp, quantity);
+    final walletDec = DecimalUtils.fromDouble(_walletBalance);
+    _walletBalance = DecimalUtils.toDouble(walletDec + orderValueDec);
 
     // Update holdings
     final existingHoldingIndex = _holdings.indexWhere((h) => h.symbol == symbol);
@@ -174,7 +183,7 @@ class PortfolioProvider extends ChangeNotifier {
       type: OrderType.sell,
       quantity: quantity,
       executionPrice: ltp,
-      totalAmount: orderValue,
+      totalAmount: DecimalUtils.toDouble(orderValueDec),
       timestamp: DateTime.now(),
     );
 
@@ -196,8 +205,8 @@ class PortfolioProvider extends ChangeNotifier {
       final ltpA = stockA?.currentPrice ?? a.avgPrice;
       final ltpB = stockB?.currentPrice ?? b.avgPrice;
 
-      final valA = a.quantity * ltpA;
-      final valB = b.quantity * ltpB;
+      final valA = DecimalUtils.toDouble(DecimalUtils.multiply(ltpA, a.quantity));
+      final valB = DecimalUtils.toDouble(DecimalUtils.multiply(ltpB, b.quantity));
 
       final pnlA = valA - a.totalInvested;
       final pnlB = valB - b.totalInvested;
@@ -218,23 +227,31 @@ class PortfolioProvider extends ChangeNotifier {
   // --- Aggregate Portfolio Statistics ---
 
   double getTotalInvested() {
-    return _holdings.fold(0.0, (sum, h) => sum + h.totalInvested);
+    var sum = DecimalUtils.fromDouble(0.0);
+    for (final h in _holdings) {
+      sum += DecimalUtils.multiply(h.avgPrice, h.quantity);
+    }
+    return DecimalUtils.toDouble(sum);
   }
 
   double getCurrentValue(Map<String, Stock> currentStocks) {
-    return _holdings.fold(0.0, (sum, h) {
+    var sum = DecimalUtils.fromDouble(0.0);
+    for (final h in _holdings) {
       final ltp = currentStocks[h.symbol]?.currentPrice ?? h.avgPrice;
-      return sum + (h.quantity * ltp);
-    });
+      sum += DecimalUtils.multiply(ltp, h.quantity);
+    }
+    return DecimalUtils.toDouble(sum);
   }
 
   double getTotalPnL(Map<String, Stock> currentStocks) {
-    return getCurrentValue(currentStocks) - getTotalInvested();
+    final currValDec = DecimalUtils.fromDouble(getCurrentValue(currentStocks));
+    final investedDec = DecimalUtils.fromDouble(getTotalInvested());
+    return DecimalUtils.toDouble(currValDec - investedDec);
   }
 
   double getTotalPnLPercent(Map<String, Stock> currentStocks) {
     final invested = getTotalInvested();
-    if (invested == 0) return 0.0;
+    if (invested <= 0) return 0.0;
     return (getTotalPnL(currentStocks) / invested) * 100;
   }
 
@@ -245,8 +262,10 @@ class PortfolioProvider extends ChangeNotifier {
   }
 
   Future<void> _saveState() async {
-    await _storageService.saveWalletBalance(_walletBalance);
-    await _storageService.saveHoldings(_holdings);
-    await _storageService.saveOrders(_orders);
+    await _storageService.savePortfolioState(
+      walletBalance: _walletBalance,
+      holdings: _holdings,
+      orders: _orders,
+    );
   }
 }

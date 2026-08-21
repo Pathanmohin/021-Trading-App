@@ -6,6 +6,7 @@ import '../models/stock.dart';
 import '../providers/market_provider.dart';
 import '../providers/portfolio_provider.dart';
 import '../utils/app_theme.dart';
+import '../utils/decimal_utils.dart';
 import '../utils/formatter.dart';
 import 'order_confirmation_screen.dart';
 
@@ -46,23 +47,49 @@ class _TradeTicketScreenState extends State<TradeTicketScreen> {
     super.dispose();
   }
 
-  int get _parsedQuantity {
+  bool _isSubmitting = false;
+
+  int? get _parsedQuantity {
     final text = _qtyController.text.trim();
-    return int.tryParse(text) ?? 0;
+    if (text.isEmpty) return null;
+    return int.tryParse(text);
   }
 
   void _validateInputs() {
+    final text = _qtyController.text.trim();
+    if (text.isEmpty) {
+      if (_validationError != 'Please enter a quantity') {
+        setState(() => _validationError = 'Please enter a quantity');
+      }
+      return;
+    }
+    final parsed = int.tryParse(text);
+    if (parsed == null) {
+      final err = double.tryParse(text) != null
+          ? 'Fractional shares are not supported. Enter a whole number.'
+          : 'Please enter a valid numeric quantity';
+      if (_validationError != err) {
+        setState(() => _validationError = err);
+      }
+      return;
+    }
+    if (parsed <= 0) {
+      if (_validationError != 'Quantity must be greater than 0') {
+        setState(() => _validationError = 'Quantity must be greater than 0');
+      }
+      return;
+    }
+
     final market = context.read<MarketProvider>();
     final portfolio = context.read<PortfolioProvider>();
     final stock = market.getStock(_selectedSymbol);
     final ltp = stock?.currentPrice ?? 0.0;
-    final qty = _parsedQuantity;
 
     String? err;
     if (_orderSide == OrderType.buy) {
-      err = portfolio.validateBuyOrder(symbol: _selectedSymbol, quantity: qty, ltp: ltp);
+      err = portfolio.validateBuyOrder(symbol: _selectedSymbol, quantity: parsed, ltp: ltp);
     } else {
-      err = portfolio.validateSellOrder(symbol: _selectedSymbol, quantity: qty, ltp: ltp);
+      err = portfolio.validateSellOrder(symbol: _selectedSymbol, quantity: parsed, ltp: ltp);
     }
 
     if (_validationError != err) {
@@ -73,16 +100,31 @@ class _TradeTicketScreenState extends State<TradeTicketScreen> {
   }
 
   void _adjustQty(int delta) {
-    final current = _parsedQuantity;
+    final current = _parsedQuantity ?? 1;
     final newQty = (current + delta).clamp(1, 999999);
     _qtyController.text = newQty.toString();
     _validateInputs();
   }
 
-  Future<void> _submitOrder(Stock stock) async {
+  Future<void> _submitOrder() async {
+    if (_isSubmitting) return;
+
+    final market = context.read<MarketProvider>();
     final portfolio = context.read<PortfolioProvider>();
+
+    // Authoritative real-time execution price read
+    final latestStock = market.getStock(_selectedSymbol);
+    if (latestStock == null) return;
+
+    final ltp = latestStock.currentPrice;
     final qty = _parsedQuantity;
-    final ltp = stock.currentPrice;
+
+    if (qty == null || qty <= 0) {
+      _validateInputs();
+      return;
+    }
+
+    setState(() => _isSubmitting = true);
 
     try {
       final OrderRecord record;
@@ -112,12 +154,18 @@ class _TradeTicketScreenState extends State<TradeTicketScreen> {
         widget.onOpenHoldings?.call();
       }
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(e.toString().replaceAll('Exception: ', '')),
-          backgroundColor: AppTheme.loss,
-        ),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.toString().replaceAll('Exception: ', '')),
+            backgroundColor: AppTheme.loss,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
     }
   }
 
@@ -131,8 +179,9 @@ class _TradeTicketScreenState extends State<TradeTicketScreen> {
         builder: (context, market, portfolio, child) {
           final stock = market.getStock(_selectedSymbol) ?? Stock.initialStocks.first;
           final ltp = stock.currentPrice;
-          final qty = _parsedQuantity;
-          final orderValue = (qty * ltp * 100).roundToDouble() / 100;
+          final qty = _parsedQuantity ?? 0;
+          final orderValueDec = DecimalUtils.multiply(ltp, qty);
+          final orderValue = DecimalUtils.toDouble(orderValueDec);
           final walletBalance = portfolio.walletBalance;
           final heldQty = portfolio.getQuantityHeld(_selectedSymbol);
 
@@ -470,7 +519,7 @@ class _TradeTicketScreenState extends State<TradeTicketScreen> {
                   width: double.infinity,
                   height: 52,
                   child: ElevatedButton(
-                    onPressed: _validationError == null ? () => _submitOrder(stock) : null,
+                    onPressed: (_validationError == null && !_isSubmitting) ? _submitOrder : null,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: _orderSide == OrderType.buy ? AppTheme.gain : AppTheme.loss,
                       disabledBackgroundColor: AppTheme.surfaceLight,

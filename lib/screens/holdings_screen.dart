@@ -5,7 +5,9 @@ import '../models/stock.dart';
 import '../providers/market_provider.dart';
 import '../providers/portfolio_provider.dart';
 import '../utils/app_theme.dart';
+import '../utils/decimal_utils.dart';
 import '../utils/formatter.dart';
+
 import '../widgets/empty_state_widget.dart';
 import '../widgets/price_change_chip.dart';
 import '../widgets/tick_flash_cell.dart';
@@ -205,8 +207,11 @@ class HoldingsScreen extends StatelessWidget {
                           final holding = sortedHoldings[index];
                           final stock = currentStocks[holding.symbol];
                           final ltp = stock?.currentPrice ?? holding.avgPrice;
-                          final holdingValue = holding.quantity * ltp;
-                          final pnl = holdingValue - holding.totalInvested;
+                          final holdingValueDec = DecimalUtils.multiply(ltp, holding.quantity);
+                          final holdingValue = DecimalUtils.toDouble(holdingValueDec);
+                          final investedDec = DecimalUtils.multiply(holding.avgPrice, holding.quantity);
+                          final pnlDec = holdingValueDec - investedDec;
+                          final pnl = DecimalUtils.toDouble(pnlDec);
                           final pnlPercent = holding.totalInvested > 0
                               ? (pnl / holding.totalInvested) * 100
                               : 0.0;
