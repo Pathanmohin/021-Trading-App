@@ -286,36 +286,43 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
 
                           return Padding(
                             padding: const EdgeInsets.only(right: 8.0),
-                            child: ChoiceChip(
-                              showCheckmark: false,
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
-                              labelPadding: EdgeInsets.zero,
-                              label: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(wl.name),
-                                  if (isSelected && watchlists.length > 1) ...[
-                                    const SizedBox(width: 4),
-                                    GestureDetector(
-                                      onTap: () => _showWatchlistOptionsBottomSheet(context, wl),
-                                      child: const Icon(Icons.more_vert, size: 16, color: AppTheme.secondary),
+                            child: InkWell(
+                              onTap: () => watchlistProv.selectWatchlist(index),
+                              borderRadius: BorderRadius.circular(20),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                decoration: BoxDecoration(
+                                  color: isSelected ? AppTheme.primary : AppTheme.surfaceLight,
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(
+                                    color: isSelected ? AppTheme.primary : AppTheme.cardBorder,
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (isSelected) ...[
+                                      const Icon(Icons.check, size: 14, color: Colors.white),
+                                      const SizedBox(width: 4),
+                                    ],
+                                    Text(
+                                      wl.name,
+                                      style: TextStyle(
+                                        color: isSelected ? Colors.white : AppTheme.textMuted,
+                                        fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                                        fontSize: 13,
+                                      ),
                                     ),
+                                    if (isSelected && watchlists.length > 1) ...[
+                                      const SizedBox(width: 4),
+                                      GestureDetector(
+                                        onTap: () => _showWatchlistOptionsBottomSheet(context, wl),
+                                        child: const Icon(Icons.more_vert, size: 16, color: AppTheme.secondary),
+                                      ),
+                                    ],
                                   ],
-                                ],
+                                ),
                               ),
-                              selected: isSelected,
-                              selectedColor: AppTheme.primary,
-                              backgroundColor: AppTheme.surfaceLight,
-                              labelStyle: TextStyle(
-                                color: isSelected ? Colors.white : AppTheme.textMuted,
-                                fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                              ),
-                              side: BorderSide(
-                                color: isSelected ? AppTheme.primary : AppTheme.cardBorder,
-                              ),
-                              onSelected: (_) {
-                                watchlistProv.selectWatchlist(index);
-                              },
                             ),
                           );
                         },
