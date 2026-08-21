@@ -25,6 +25,12 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     });
   }
 
+  void _openHoldingsTab() {
+    setState(() {
+      _currentIndex = 3; // Switch to Holdings tab
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final List<Widget> pages = [
@@ -34,6 +40,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         key: ValueKey('ticket_$_selectedSymbolForTicket'),
         initialSymbol: _selectedSymbolForTicket,
         initialSide: OrderType.buy,
+        onOpenHoldings: _openHoldingsTab,
       ),
       HoldingsScreen(onOpenTradeTicket: _openTicketForStock),
       const OrderHistoryScreen(),

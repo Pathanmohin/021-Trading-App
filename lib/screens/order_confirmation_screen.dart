@@ -105,7 +105,9 @@ class OrderConfirmationScreen extends StatelessWidget {
                   Expanded(
                     child: OutlinedButton(
                       onPressed: () {
-                        Navigator.of(context).pop();
+                        if (Navigator.canPop(context)) {
+                          Navigator.of(context).pop();
+                        }
                       },
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppTheme.textMain,
@@ -123,7 +125,9 @@ class OrderConfirmationScreen extends StatelessWidget {
                     child: ElevatedButton(
                       onPressed: () {
                         // Pop confirmation and switch to Holdings
-                        Navigator.of(context).pop(true);
+                        if (Navigator.canPop(context)) {
+                          Navigator.of(context).pop(true);
+                        }
                       },
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppTheme.primary,

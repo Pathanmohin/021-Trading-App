@@ -12,11 +12,13 @@ import 'order_confirmation_screen.dart';
 class TradeTicketScreen extends StatefulWidget {
   final String initialSymbol;
   final OrderType initialSide;
+  final VoidCallback? onOpenHoldings;
 
   const TradeTicketScreen({
     super.key,
     required this.initialSymbol,
     this.initialSide = OrderType.buy,
+    this.onOpenHoldings,
   });
 
   @override
@@ -99,12 +101,16 @@ class _TradeTicketScreenState extends State<TradeTicketScreen> {
       }
 
       if (!mounted) return;
-      Navigator.pushReplacement(
+      final result = await Navigator.push<bool>(
         context,
         MaterialPageRoute(
           builder: (_) => OrderConfirmationScreen(order: record),
         ),
       );
+
+      if (result == true && mounted) {
+        widget.onOpenHoldings?.call();
+      }
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
