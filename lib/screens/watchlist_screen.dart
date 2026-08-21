@@ -287,6 +287,9 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
                           return Padding(
                             padding: const EdgeInsets.only(right: 8.0),
                             child: ChoiceChip(
+                              showCheckmark: false,
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
+                              labelPadding: EdgeInsets.zero,
                               label: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
